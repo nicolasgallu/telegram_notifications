@@ -1,6 +1,8 @@
 import os
 import requests
+import asyncio
 from telegram import Bot
+from telegram.error import TelegramError, BadRequest, Forbidden
 from dotenv import load_dotenv
 
 # Cargar variables de entorno desde el archivo .env
@@ -11,8 +13,6 @@ DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY")
 PROJECT_ID = os.getenv("DEEPSEEK_PROJECT_ID")
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_IDS = os.getenv("TELEGRAM_CHAT_IDS").split(",")
-
-print(DEEPSEEK_API_KEY, PROJECT_ID, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_IDS)
 
 def obtener_creditos_restantes():
     """
@@ -36,10 +36,26 @@ def obtener_creditos_restantes():
 async def enviar_mensaje_telegram(mensaje: str):
     """
     Envía el mensaje de texto a todos los chat_ids configurados.
+    Si un envío falla (por ejemplo, chat no encontrado), continúa con el siguiente.
     """
     bot = Bot(token=TELEGRAM_BOT_TOKEN)
+
     for chat_id in TELEGRAM_CHAT_IDS:
-        await bot.send_message(chat_id=chat_id.strip(), text=mensaje)
+        chat_id = chat_id.strip()
+        try:
+            await bot.send_message(chat_id=chat_id, text=mensaje, parse_mode="Markdown")
+            print(f"✅ Mensaje enviado correctamente a {chat_id}")
+        except (BadRequest, Forbidden) as e:
+            # Estos errores ocurren si el usuario nunca habló con el bot o bloqueó al bot
+            print(f"⚠️ No se pudo enviar mensaje a {chat_id}: {e}")
+            continue
+        except TelegramError as e:
+            # Cualquier otro error de Telegram
+            print(f"❌ Error general al enviar mensaje a {chat_id}: {e}")
+            continue
+        except Exception as e:
+            print(f"❌ Error inesperado con {chat_id}: {e}")
+            continue
 
 async def run_credist_notify():
     """
